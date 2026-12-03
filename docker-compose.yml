@@ -1,0 +1,15 @@
+services:
+  mongo:
+    image: mongo:7.0
+    container_name: mongo7
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin123
+    # E3 memory-pressure runs: change 4 to 0.5 so large datasets do not fit in cache
+    command: ["--wiredTigerCacheSizeGB", "4"]
+    volumes:
+      - mongo-data:/data/db
+volumes:
+  mongo-data:

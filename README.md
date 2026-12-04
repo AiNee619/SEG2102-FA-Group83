@@ -2,7 +2,8 @@
 
 **A drift-aware hybrid temporal-consumption indexing framework on MongoDB for scalable smart grid data retrieval**
 
-## SEG2102 Database Management Systems, Final Assessment (Sept 2026), Group 83
+## SEG2102 Database Management Systems
+## Final Assessment - Group 83
 
 | Member | Role |
 | --- | --- |

@@ -1,2 +1,174 @@
-# SEG2102-FA-Group 83
-# Topic: Data Storage, Indexing and Retrieval
+# Adaptive TCB-Mongo
+
+**A drift-aware hybrid temporal-consumption indexing framework on MongoDB for scalable smart grid data retrieval**
+
+## SEG2102 Database Management Systems, Final Assessment (Sept 2026), Group 83
+
+| Member | Role |
+| --- | --- |
+| Alyssa | Research and Background (Group leader) |
+| Kai Qi | Methodology and Technical Work |
+| Ainee | Evaluation and Findings |
+
+---
+
+## What this project does
+
+Smart meters record electricity use every hour, so a grid quickly collects millions of readings. A common question is a **hybrid query**: "find readings between time t1 and t2 where consumption is between c1 and c2". These are the only two conditions that are well-served by normal single-key indexes.
+
+Our base paper, the **TCB-Tree** [1], groups consecutive readings with the same consumption level (found by k-means) into segments and indexes them by time and level. It is an in-memory Python structure with fixed levels, tested on about 121K readings.
+
+This project extends it in three ways:
+
+1. **TCB-Mongo:** Each segment is stored as a MongoDB document (a "bucket") with its time range, level and min/max consumption. Indexes on these fields let MongoDB skip most segments.
+2. **Adaptive levels:** Online k-means detects when consumption patterns drift and re-segments only recent data, instead of rebuilding the whole index.
+3. **Large-scale evaluation:** Comparison with MongoDB's own indexes and time-series collections on up to 10 million readings, measuring latency, storage, ingestion cost and correctness.
+
+The design also enforces **data integrity** (schema validation) and **access control** (role-based users).
+
+---
+
+## Repository structure
+
+```
+.
+├── config.py                  all settings (connection strings, segment cap, k range, repetitions)
+├── docker-compose.yml         MongoDB 7.0 container
+├── requirements.txt           Python libraries
+├── data/
+│   ├── convert_lca.py         converts LCA from daily-wide to hourly-long format
+│   ├── prepare.py             cleans datasets, builds scaled and drift copies
+│   ├── raw/                   downloaded datasets (not in git)
+│   └── clean/                 cleaned datasets (not in git)
+├── mongo/
+│   └── setup.py               schema validators, roles and users
+├── tcb_mongo/
+│   ├── levels.py              static and adaptive k-means consumption levels
+│   ├── segmenter.py           builds segments and stores them in MongoDB
+│   └── query.py               time, consumption and hybrid queries
+├── baselines/
+│   ├── mongo_baselines.py     MongoDB baselines B1-B5
+│   ├── tcb_original.py        wrapper for the original TCB-Tree (B0)
+│   └── original_tcb_tree/     authors' original notebook, unchanged
+├── benchmarks/
+│   ├── run_all.py             main experiments (E1-E5, E7-E9)
+│   └── drift.py               drift experiment (E6)
+├── plots/
+│   └── make_plots.py          figures for the paper
+├── scripts/                   small demo scripts
+├── tests/
+│   └── test_correctness.py    checks results against a brute-force filter
+└── results/                   experiment CSV outputs
+```
+
+---
+
+## Requirements
+
+- Python 3.12 or 3.13
+- Docker Desktop (runs MongoDB 7.0)
+- Git
+- About 20 GB free disk space; 16 GB RAM recommended for the 10M-reading runs
+
+---
+
+## Setup
+
+```powershell
+git clone https://github.com/AiNee619/SEG2102-FA-Group83.git
+cd SEG2102-FA-Group83
+
+docker compose up -d                 # start MongoDB 7.0
+python -m venv venv
+venv\Scripts\activate                # macOS/Linux: source venv/bin/activate
+pip install -r requirements.txt
+
+python -m mongo.setup                # validators, roles and users
+python -m pytest tests -q            # expected: 2 passed
+```
+
+---
+
+## Datasets
+
+The raw data files are not stored in this repository. Download them into `data/raw/`:
+
+| Dataset | Source | File | Records |
+| --- | --- | --- | --- |
+| AEP (American Electric Power, hourly) | https://www.kaggle.com/datasets/robikscube/hourly-energy-consumption | `AEP_hourly.csv` | 121,273 |
+| HECPR (hourly electricity consumption and production) | https://www.kaggle.com/datasets/stefancomanita/hourly-electricity-consumption-and-production | `electricityConsumptionAndProductioction.csv` | 62,810 |
+| LCA (load consumption, Algeria) | https://doi.org/10.17632/z5x2d3mhw7.1 | `BDD_E.xlsx` | 4,907 days x 24 = 117,768 |
+
+HECPR has more records than the 46,011 reported in [1] because the dataset has since been extended.
+
+Prepare the data:
+
+```powershell
+python -m data.convert_lca            # LCA: daily rows with 24 hour columns -> hourly rows
+python -m data.prepare --drift        # clean all datasets into (meter_id, ts, kwh) + drift copies
+python -m data.prepare --scale 9      # ~1.1M readings
+python -m data.prepare --scale 42     # ~5.1M readings
+python -m data.prepare --scale 83     # ~10M readings
+```
+
+---
+
+## Running the experiments
+
+```powershell
+# quick check
+python -m benchmarks.run_all --data HECPR --n 1 --reps 2
+
+# main experiments
+python -m benchmarks.run_all --data AEP
+python -m benchmarks.run_all --data LCA
+python -m benchmarks.run_all --data HECPR
+
+# scalability
+python -m benchmarks.run_all --data AEP_x9
+python -m benchmarks.run_all --data AEP_x42
+python -m benchmarks.run_all --data AEP_x83
+
+# sensitivity
+python -m benchmarks.run_all --data AEP --k 5 --tag k5
+python -m benchmarks.run_all --data AEP --cap 100 --tag cap100
+
+# drift
+python -m benchmarks.drift --data AEP_drift
+
+# figures
+python -m plots.make_plots
+```
+
+Results are written to `results/` as CSV files and figures to `plots/`.
+
+### Methods compared
+
+| ID | Method |
+| --- | --- |
+| B0 | Original TCB-Tree (in-memory, authors' code) |
+| B1 | MongoDB collection scan |
+| B2 | MongoDB index on time |
+| B3 | MongoDB index on consumption |
+| B4 | MongoDB compound index on time and consumption |
+| B5 | MongoDB native time-series collection |
+| P1 | TCB-Mongo with static levels |
+| P2 | Adaptive TCB-Mongo (proposed) |
+
+### Measurement protocol
+
+Each query: 1 warm-up run, then 10 timed runs (mean and p95 reported). Every method's answer is checked against the full scan. Queries run as a read-only `analyst` user.
+
+---
+
+## Experimental environment
+
+To be filled in after the final runs: CPU, RAM, operating system, Docker version, MongoDB version, Python version (`pip freeze > results/versions.txt`).
+
+---
+
+## References
+
+[1] A. Brahmia, Z. Kouahla, A. E. Benrazek, B. Farou, and H. Seridi, "Hybrid tree-based indexing for efficient data retrieval in Smart Grids," *Computers and Electrical Engineering*, vol. 131, 110973, 2026, doi: 10.1016/j.compeleceng.2026.110973. Code: https://github.com/abdelbacet-brahmia/TCB-Tree
+
+The original TCB-Tree notebook in `baselines/original_tcb_tree/` is the authors' work, included unchanged for reproduction as baseline B0.

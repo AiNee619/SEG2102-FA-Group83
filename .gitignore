@@ -5,3 +5,7 @@ __pycache__/
 .pytest_cache/
 *.ipynb_checkpoints
 results/*_trial.csv
+baselines/original_tcb_tree/dataset/
+baselines/original_tcb_tree/output/
+baselines/original_tcb_tree/general_results.csv
+baselines/original_tcb_tree/*.pdf

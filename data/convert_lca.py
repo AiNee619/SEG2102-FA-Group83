@@ -1,4 +1,4 @@
-﻿"""Convert LCA (LCA.xlsx: one row per day, columns 1h..24h) into hourly rows."""
+﻿"""Convert LCA (Load Consumption Data Algeria.xlsx: one row per day, columns 1h..24h) into hourly rows."""
 import pandas as pd
 
 lca = pd.read_excel("data/raw/LCA.xlsx")

@@ -16,7 +16,7 @@ from config import RAW_DIR, CLEAN_DIR, RANDOM_SEED
 # Check the column names against each file's header the first time you run this.
 DATASETS = {
     "AEP":   {"file": "AEP_hourly.csv", "time": "Datetime", "value": "AEP_MW"},
-    "HECPR": {"file": "HECPR.csv", "time": "DateTime", "value": "Consumption"},
+    "HECPR": {"file": "electricityConsumptionAndProductioction.csv", "time": "DateTime", "value": "Consumption"},
     # LCA comes as a wide Excel sheet (one column per hour). Convert it to long format
     # first with transform_wide_to_long() from the authors' notebook, save as LCA_long.csv.
     "LCA":   {"file": "LCA_long.csv", "time": "Datetime", "value": "Consumption"},

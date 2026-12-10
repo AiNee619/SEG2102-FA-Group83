@@ -1,7 +1,7 @@
-﻿"""Convert LCA (BDD_E.xlsx: one row per day, columns 1h..24h) into hourly rows."""
+﻿"""Convert LCA (LCA.xlsx: one row per day, columns 1h..24h) into hourly rows."""
 import pandas as pd
 
-lca = pd.read_excel("data/raw/BDD_E.xlsx")
+lca = pd.read_excel("data/raw/LCA.xlsx")
 before = len(lca)
 lca = lca.drop_duplicates(subset="Date")
 print(f"LCA: {before} days, removed {before - len(lca)} duplicated days, {len(lca)} remain")

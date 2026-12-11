@@ -74,3 +74,84 @@ def test_adaptive_after_resegment_matches_bruteforce():
     resegment_since(db, (half - timedelta(days=10)).to_pydatetime(), lv)
     assert db["tcb_segments"].distinct("model_version") == [0, 1]   # two versions coexist
     check_all(db, df, np.random.default_rng(2))
+
+
+def test_resegment_since_splits_crossing_segment_without_losing_readings():
+    # Create six readings belonging to one meter and one consumption level.
+    df = pd.DataFrame({
+        "meter_id": ["M1"] * 6,
+        "ts": pd.date_range("2020-01-01", periods=6, freq="D"),
+        "kwh": [10.0, 11.0, 12.0, 13.0, 14.0, 15.0]
+    })
+    # Use a simple fixed-level model so all readings initially
+    # belong to the same segment.
+    class FixedLevels:
+        def __init__(self, version):
+            self.version = version
+
+        def level_of(self, values):
+            return np.zeros(len(values), dtype=int)
+
+        def to_doc(self):
+            return {
+                "_id": self.version,
+                "k": 1,
+                "centroids": [12.5],
+                "bounds": []
+            }
+    db = mongomock.MongoClient()["boundary_test"]
+
+    # Initially, all six readings belong to Version 0.
+    old_levels = FixedLevels(version=0)
+    load_tcb(db, df, old_levels, cap=50)
+    original_segments = list(db["tcb_segments"].find())
+    assert len(original_segments) == 1
+
+    # The original segment crosses this boundary.
+    since = pd.Timestamp("2020-01-04").to_pydatetime()
+    assert original_segments[0]["t_start"] < since
+    assert original_segments[0]["t_end"] >= since
+
+    # Re-segment readings from the boundary using Version 1.
+    new_levels = FixedLevels(version=1)
+    resegment_since(db, since, new_levels, cap=50)
+    segments = list(db["tcb_segments"].find())
+
+    # Check that both model versions coexist.
+    assert sorted(db["tcb_segments"].distinct("model_version")) == [0, 1]
+
+    # Collect all readings after re-segmentation.
+    old_points = [
+        p
+        for segment in segments
+        if segment["model_version"] == 0
+        for p in segment["points"]
+    ]
+    new_points = [
+        p
+        for segment in segments
+        if segment["model_version"] == 1
+        for p in segment["points"]
+    ]
+
+    # Readings before 'since' must retain Version 0.
+    assert len(old_points) == 3
+    assert all(p["ts"] < since for p in old_points)
+
+    # Readings from 'since' onwards must use Version 1.
+    assert len(new_points) == 3
+    assert all(p["ts"] >= since for p in new_points)
+
+    # Check that no readings are lost or duplicated.
+    all_points = old_points + new_points
+    actual = sorted(
+        (p["ts"], p["kwh"])
+        for p in all_points
+    )
+    expected = sorted(
+        (row.ts.to_pydatetime(), float(row.kwh))
+        for row in df.itertuples()
+    )
+    assert actual == expected
+    assert len(all_points) == len(df)
+

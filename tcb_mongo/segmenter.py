@@ -81,16 +81,73 @@ def load_tcb(db, df: pd.DataFrame, levels, cap: int = SEGMENT_CAP, batch: int = 
 
 
 def resegment_since(db, since, levels, cap: int = SEGMENT_CAP):
-    """After drift: rebuild ONLY the segments that start at or after `since`
-    with the new level model. Returns seconds spent (E6 compares this to a full rebuild)."""
+    """Rebuild readings from `since` using the new level model.
+    Readings before `since` retain their original model version.
+    Returns seconds spent.
+    """
     t0 = time.perf_counter()
-    old = list(db[SEGMENTS].find({"t_start": {"$gte": since}}, {"meter_id": 1, "points": 1}))
-    rows = [{"meter_id": d["meter_id"], "ts": p["ts"], "kwh": p["kwh"]} for d in old for p in d["points"]]
-    db[SEGMENTS].delete_many({"t_start": {"$gte": since}})
-    if rows:
-        df = pd.DataFrame(rows)
+
+    # Find segments that overlap or occur after the re-segmentation boundary.
+    old = list(db[SEGMENTS].find(
+        {"t_end": {"$gte": since}},
+        {
+            "_id": 0,
+            "meter_id": 1,
+            "level": 1,
+            "model_version": 1,
+            "points": 1
+        }
+    ))
+    old_docs = []
+    new_rows = []
+    for d in old:
+        before = [p for p in d["points"] if p["ts"] < since]
+        after = [p for p in d["points"] if p["ts"] >= since]
+
+        # Keep readings before `since` with their original version.
+        if before:
+            values = [p["kwh"] for p in before]
+            old_docs.append({
+                "meter_id": d["meter_id"],
+                "level": d["level"],
+                "model_version": d["model_version"],
+                "t_start": before[0]["ts"],
+                "t_end": before[-1]["ts"],
+                "c_min": float(min(values)),
+                "c_max": float(max(values)),
+                "n": len(before),
+                "points": before
+            })
+
+        # Rebuild readings from `since` using the new model.
+        new_rows.extend([
+            {
+                "meter_id": d["meter_id"],
+                "ts": p["ts"],
+                "kwh": p["kwh"]
+            }
+            for p in after
+        ])
+
+    # Remove the original overlapping and later segments.
+    db[SEGMENTS].delete_many({"t_end": {"$gte": since}})
+
+    # Restore the earlier readings.
+    if old_docs:
+        db[SEGMENTS].insert_many(old_docs, ordered=False)
+
+    # Insert the newly segmented readings.
+    if new_rows:
+        df = pd.DataFrame(new_rows)
         df["ts"] = pd.to_datetime(df["ts"])
-        db[SEGMENTS].insert_many(build_segments(df, levels, cap), ordered=False)
-    db[MODELS].replace_one({"_id": levels.version}, levels.to_doc(), upsert=True)
+        new_docs = build_segments(df, levels, cap)
+        db[SEGMENTS].insert_many(new_docs, ordered=False)
+
+    # Save the new model version and update maximum segment span.
+    db[MODELS].replace_one(
+        {"_id": levels.version},
+        levels.to_doc(),
+        upsert=True
+    )
     save_max_span(db)
     return time.perf_counter() - t0

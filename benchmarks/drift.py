@@ -15,7 +15,7 @@ from datetime import timedelta
 import pandas as pd
 from pymongo import MongoClient
 
-from benchmarks.run_all import make_queries, timed
+from benchmarks.run_all import key_set, make_queries, timed
 from config import ADMIN_URI, ANALYST_URI, DB_NAME, CLEAN_DIR, SEGMENT_CAP
 from mongo.setup import reset_collection
 from tcb_mongo.levels import StaticLevels, AdaptiveLevels, choose_k
@@ -52,13 +52,26 @@ def stream(db, df, levels, adaptive, window_days):
     return ins_s, reseg_s, events
 
 
+def brute(df, q):
+    """Ground truth from pandas on the WHOLE inserted dataset."""
+    m = ((df["ts"] >= q["t1"]) & (df["ts"] <= q["t2"]) &
+         (df["kwh"] >= q["c1"]) & (df["kwh"] <= q["c2"]))
+    return sorted(zip(df.loc[m, "meter_id"], df.loc[m, "ts"].dt.to_pydatetime()))
+
+
 def query_cost(df):
-    """Hybrid queries over the drifted second half only."""
+    """Hybrid queries over the drifted second half only.
+    Returns (latency Series in ms, True if every query matched the brute-force result)."""
     late = df[df["ts"] >= df["ts"].quantile(0.5)]
     db = MongoClient(ANALYST_URI)[DB_NAME]
     tcb = TCBQuery(db)
     qs = [q for q in make_queries(late) if q["type"] == "hybrid"]
-    return pd.Series([timed(lambda: tcb.run(q["t1"], q["t2"], q["c1"], q["c2"]))[0] for q in qs])
+    lat, ok = [], True
+    for q in qs:
+        ms, _, out = timed(lambda: tcb.run(q["t1"], q["t2"], q["c1"], q["c2"]))
+        lat.append(ms)
+        ok = ok and key_set(out) == brute(df, q)
+    return pd.Series(lat), ok
 
 
 def main():
@@ -77,17 +90,17 @@ def main():
     fresh(admin)
     lv = StaticLevels(k).fit(first)
     ins, _, _ = stream(admin, df, lv, adaptive=False, window_days=args.window_days)
-    lat = query_cost(df)
+    lat, ok = query_cost(df)
     rows.append({"variant": "static_P1", "insert_s": ins, "reseg_s": 0, "events": 0,
-                 "mean_ms": lat.mean(), "p95_ms": lat.quantile(0.95)})
+                 "mean_ms": lat.mean(), "p95_ms": lat.quantile(0.95), "all_correct": ok})
 
     # adaptive (P2)
     fresh(admin)
     lv = AdaptiveLevels(k, threshold=args.threshold).fit(first)
     ins, reseg, ev = stream(admin, df, lv, adaptive=True, window_days=args.window_days)
-    lat = query_cost(df)
+    lat, ok = query_cost(df)
     rows.append({"variant": "adaptive_P2", "insert_s": ins, "reseg_s": reseg, "events": ev,
-                 "mean_ms": lat.mean(), "p95_ms": lat.quantile(0.95)})
+                 "mean_ms": lat.mean(), "p95_ms": lat.quantile(0.95), "all_correct": ok})
 
     # full rebuild (oracle)
     fresh(admin)
@@ -96,9 +109,9 @@ def main():
     load_tcb(admin, df, lv)
     save_max_span(admin)
     rebuild = time.perf_counter() - t
-    lat = query_cost(df)
+    lat, ok = query_cost(df)
     rows.append({"variant": "full_rebuild", "insert_s": rebuild, "reseg_s": rebuild, "events": 1,
-                 "mean_ms": lat.mean(), "p95_ms": lat.quantile(0.95)})
+                 "mean_ms": lat.mean(), "p95_ms": lat.quantile(0.95), "all_correct": ok})
 
     out = pd.DataFrame(rows)
     os.makedirs("results", exist_ok=True)

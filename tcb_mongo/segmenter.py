@@ -76,6 +76,8 @@ def load_tcb(db, df: pd.DataFrame, levels, cap: int = SEGMENT_CAP, batch: int = 
     for i in range(0, len(docs), batch):
         db[SEGMENTS].insert_many(docs[i:i + batch], ordered=False)
     db[MODELS].replace_one({"_id": levels.version}, levels.to_doc(), upsert=True)
+    # Queries rely on max_span (t_start >= t1 - max_span); save it here so no caller can forget.
+    save_max_span(db)
     t_total = time.perf_counter() - t0
     return {"segments": len(docs), "build_s": t_build, "total_s": t_total}
 

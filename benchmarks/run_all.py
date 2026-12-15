@@ -25,12 +25,12 @@ from tcb_mongo.segmenter import (SEGMENTS, MODELS, META, create_indexes, load_tc
                                  save_max_span)
 
 RECENCY = {"recent": 0.33, "older": 0.67, "full": 1.00}      # base paper Section 7.4
-LENGTH = {"small": 0.20, "medium": 0.60, "large": 1.00}
+LENGTH = {"tiny": 0.01, "narrow": 0.05, "small": 0.20, "medium": 0.60, "large": 1.00}  # tiny/narrow added so index benefit shows (team decision 15 Dec)
 
 
 def make_queries(df, n_per_cell=5, seed=RANDOM_SEED):
-    """Time windows placed in the last 33/67/100% of the data with length 20/60/100% of that
-    part; consumption ranges with length 20/60/100% of the value range."""
+    """Time windows placed in the last 33/67/100% of the data with length 1/5/20/60/100% of that
+    part; consumption ranges with length 1/5/20/60/100% of the value range."""
     rnd = random.Random(seed)
     t0, t1 = df["ts"].min(), df["ts"].max()
     c0, c1 = float(df["kwh"].min()), float(df["kwh"].max())

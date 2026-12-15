@@ -1,0 +1,4 @@
+collection,data_mb,storage_mb,index_mb,index_sizes
+readings,4.252175331115723,1.2890625,2.8671875,"{'_id_': 634880, 'B2_time': 757760, 'B3_kwh': 520192, 'B4_time_kwh': 1093632}"
+readings_ts,0.14348220825195312,0.1171875,0.01953125,{'meter_id_1_ts_1': 20480}
+tcb_segments,2.8177032470703125,0.00390625,0.21484375,"{'_id_': 4096, 'time': 139264, 'level_time': 81920}"

@@ -7,13 +7,14 @@ import pandas as pd
 
 plt.rcParams.update({"font.family": "serif", "font.size": 9, "figure.dpi": 300})
 OUT = "plots"
-ORDER = ["B1_scan", "B2_time", "B3_kwh", "B4_time_kwh", "B5_timeseries", "P1_tcb_mongo"]
+ORDER = ["B0_tcb_original", "B1_scan", "B2_time", "B3_kwh", "B4_time_kwh", "B5_timeseries", "P1_tcb_mongo"]
 
 
 def fig_latency_by_type(tag="AEP"):
     """Fig: mean latency per method for time / consumption / hybrid queries (grouped bars)."""
     s = pd.read_csv(f"results/summary_{tag}.csv")
-    p = s.pivot(index="method", columns="type", values="mean_ms").reindex(ORDER)
+    p = s.pivot(index="method", columns="type", values="mean_ms")
+    p = p.reindex([m for m in ORDER if m in p.index])
     ax = p.plot(kind="bar", figsize=(3.5, 2.4), log=True)
     ax.set_ylabel("Mean latency (ms)")
     ax.set_xlabel("")
@@ -40,6 +41,8 @@ def fig_scalability(tags=("AEP", "AEP_x9", "AEP_x42", "AEP_x83"), qtype="hybrid"
     fig, ax = plt.subplots(figsize=(3.5, 2.4))
     for m in ORDER:
         dm = d[d["method"] == m].sort_values("rows")
+        if dm.empty:
+            continue
         ax.plot(dm["rows"] / 1e6, dm["mean_ms"], marker="o", label=m)
     ax.set_xlabel("Dataset size (million readings)")
     ax.set_ylabel(f"Mean {qtype} latency (ms)")

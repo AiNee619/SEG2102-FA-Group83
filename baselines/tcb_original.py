@@ -4,17 +4,18 @@ Source: A. Brahmia et al., "Hybrid tree-based indexing for efficient data retrie
 Smart Grids," Computers and Electrical Engineering, vol. 131, 2026.
 Code: https://github.com/abdelbacet-brahmia/TCB-Tree (TCB-Tree.ipynb)
 
-HOW TO FILL THIS FILE (Member B, Step 4):
-1. Copy from the notebook, unchanged, the functions that (a) compute consumption ranges with
-   k-means, (b) build the vertical groups, (c) build the tree, (d) search by time,
-   consumption and both. Paste them below the line marked PASTE HERE.
-2. Fill in the three methods of TCBOriginal so they call those functions.
-3. Do not "improve" their code: B0 must be the authors' method.
+Only the wrapper class TCBOriginal at the bottom was written by our group. Everything
+between the two marker lines is copied unchanged from the authors' notebook. B0 uses the
+authors' own settings from the notebook: n = 0 (keep all groups), chunk_size = whole dataset, k = 3.
+B0 handles one meter only, so it is run on AEP, HECPR and LCA, not on the scaled datasets.
 """
 
 import time
 import sys
-from collections.abc import Iterable
+
+# Same fix as in the notebook (marked FIX (our team)): the authors' tree is very deep and their
+# search/size functions are recursive, so Python's default limit of 1000 is too small.
+sys.setrecursionlimit(100000)
 
 import pandas as pd
 from sklearn.cluster import KMeans
@@ -33,7 +34,7 @@ axisNode = 0
 axisData = 0
 comparison = 0
 
-# ---------------- PASTE HERE: functions copied from TCB-Tree.ipynb ----------------
+# ---------------- START: functions copied unchanged from TCB-Tree.ipynb ----------------
 # 1. K-means consumption ranges
 def scale_consumption_data(df):
     # Reshape CONSUMPTION_COLUMN data
@@ -419,10 +420,11 @@ def sizeof_tree(node):
         )
     return totalsite
 
-# -----------------------------------------------------------------------------------
+# ---------------- END of the authors' code; the wrapper below is ours ----------------
 class TCBOriginal:
 
-    def __init__(self, chunk_size, n, k=3):
+    def __init__(self, chunk_size=None, n=0, k=3):
+        """Defaults = the authors' notebook settings. chunk_size None = whole dataset."""
         self.chunk_size = chunk_size
         self.n = n
         self.k = k
@@ -440,7 +442,8 @@ class TCBOriginal:
         axisNode = 0
         axisData = 0
         comparison = 0
-        dataframe = df.copy()
+        dataframe = df.reset_index(drop=True).copy()
+        chunk_size = self.chunk_size or len(dataframe)
         X_scaled, scaler = scale_consumption_data(dataframe)
 
         CONSUMPTION_RANGES, LEVEL_SEPARATORS = (
@@ -450,7 +453,7 @@ class TCBOriginal:
         final_result_data_groups, total_inserted = (
             process_data_in_chunks(
                 dataframe,
-                self.chunk_size,
+                chunk_size,
                 CONSUMPTION_RANGES,
                 self.n,
                 get_range_index
@@ -458,12 +461,6 @@ class TCBOriginal:
         )
 
         for group in final_result_data_groups:
-            user_input, _ = group[0]
-            user_input = float(user_input)
-            consumptionLevel = get_consumption_level(
-                user_input,
-                CONSUMPTION_RANGES
-            )
             Insert(group, p, False)
         self.tree = root
         self.auxiliary_tree = p
@@ -514,3 +511,10 @@ class TCBOriginal:
             + sizeof_tree(self.auxiliary_tree)
         )
         return total_bytes / (1024 * 1024)
+
+    
+    def query_docs(self, meter_id, t1=None, t2=None, c1=None, c2=None):
+        """Adapter for the benchmark: the authors' search returns (kwh, ts) tuples;
+        convert them to the {meter_id, ts, kwh} documents the other methods return."""
+        return [{"meter_id": meter_id, "ts": pd.Timestamp(t).to_pydatetime(), "kwh": float(k)}
+                for k, t in self.query(t1, t2, c1, c2)]

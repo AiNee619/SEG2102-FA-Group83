@@ -1,5 +1,14 @@
+# raw downloads: get them from the links in README.md
 data/raw/
-data/clean/
+# cleaned data: the three real datasets and their drift copies ARE committed;
+# the large scaled copies (AEP_x9/42/83, up to ~400 MB) are rebuilt with data.prepare --scale
+data/clean/*
+!data/clean/AEP.csv
+!data/clean/HECPR.csv
+!data/clean/LCA.csv
+!data/clean/AEP_drift.csv
+!data/clean/HECPR_drift.csv
+!data/clean/LCA_drift.csv
 venv/
 __pycache__/
 .pytest_cache/
@@ -9,3 +18,4 @@ baselines/original_tcb_tree/dataset/
 baselines/original_tcb_tree/output/
 baselines/original_tcb_tree/general_results.csv
 baselines/original_tcb_tree/*.pdf
+.vscode/

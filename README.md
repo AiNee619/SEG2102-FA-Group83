@@ -196,16 +196,41 @@ mean sd, all_correct per method and query type), `drift_*` (P1 / P2 / rebuild).
 
 ---
 
+## Execution evidence
+
+Screenshots of the real runs on our test laptop (Windows 11, 32 GB RAM, MongoDB 7.0 in Docker) are in
+`docs/screenshots/`. Every number in the report's tables comes from the CSV files in `results/`, which
+these runs produced.
+
+| Screenshot | What it shows | Report |
+| --- | --- | --- |
+| `run_docker.png` | MongoDB 7.0 container `mongo7` running | Section III-H |
+| `run_pytest.png` | `pytest tests -q`: 3 correctness tests passed | Section IV-E |
+| `validator.png`, `bad_insert.png`, `demo_validation.png` | Schema validator and rejected invalid inserts | Section IV-B, Figs. 3-4 |
+| `ingest_denied.png`, `analyst_denied.png` | Role-based access control: denied read and denied insert | Section IV-B, Fig. 5 |
+| `results_AEP_HECPR_LCA.png` | Git history and saved summaries of the AEP, HECPR and LCA runs (175 queries, 10 reps) | Table XI |
+| `run_AEP_x9.png` | `run_all --data AEP_x9 --reps 2 --n 2` (1,091,421 rows), all results correct | Tables VIII, XV |
+| `run_AEP_x42.png` | `run_all --data AEP_x42 --reps 2 --n 2` (5,093,298 rows), all results correct | Table XV |
+| `results_AEP_x83.png` | Git history and saved summary of the AEP_x83 run (10,065,327 rows) | Table XV |
+| `run_drift.png` | `drift` on AEP, HECPR and LCA: static vs adaptive vs full rebuild | Table XVI |
+| `run_AEP_k5_1.png`, `run_AEP_k5_2.png` | Sensitivity run with k = 5 levels | Section V-C |
+| `run_AEP_cap100_1.png`, `run_AEP_cap100_2.png` | Sensitivity run with a segment cap of 100 | Section V-C |
+| `run_plots.png` | `python plots/make_plots.py` drawing the figures in `plots/` | Figures |
+
+Notes: the scaled datasets (AEP_x9, AEP_x42, AEP_x83) use 2 queries per workload cell (70 queries) and
+2 timed runs per query; the base datasets use 5 queries per cell (175 queries) and 10 timed runs. B0 runs
+only on the single-meter base datasets.
+
 ## Experimental environment
 
 | Component | Value |
 | --- | --- |
 | OS | Windows 11 Home Single Language |
-| CPU | [fill in: `Get-CimInstance Win32_Processor \| Select-Object Name`] |
-| RAM | 16 GB (15,801 MB) |
+| CPU | Intel Core Ultra 5 125H |
+| RAM | 32 GB (32,189 MB) |
 | Docker | 29.10.1 |
-| MongoDB | 7.0 Community, Docker image `mongo:7.0`, container `mongo7`; exact patch 7.0.x (check with `docker exec mongo7 mongod --version`), standalone, WiredTiger cache 4 GB (0.5 GB for memory-pressure runs) |
-| Python | 3.13.[x]; library versions in `results/versions.txt` |
+| MongoDB | 7.0 Community, Docker image `mongo:7.0`, container `mongo7`; exact patch 7.0.x (check with `docker exec mongo7 mongod --version`), standalone, WiredTiger cache 4 GB (a 0.5 GB memory-pressure setting is prepared in `docker-compose.yml` but was not run) |
+| Python | 3.13.7; library versions in `results/versions.txt` |
 
 Save files from PowerShell with `Out-File -Encoding utf8` (plain `>` writes UTF-16, which GitHub shows garbled):
 `pip freeze | Out-File -Encoding utf8 results/versions.txt`.
